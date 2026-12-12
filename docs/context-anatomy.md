@@ -56,6 +56,8 @@ The page works at laptop size (1366×768), desktop size (1920×1080) and phone s
 
 It works with any agent that can run Node and read files: Claude Code, Codex, Cursor, Gemini CLI and others.
 
+**Check your Node version first:** run `node --version`. The `npx skills` installer needs Node 22 or newer, and the skill's scripts need Node 18 or newer. On old Node (14 or older) the installer crashes with `SyntaxError: Unexpected token '??='`, which doesn't say what is wrong. If you use conda, an old Node often comes from the active environment: check `which node`.
+
 ## Install
 
 See [Install in the README](../README.md#install). To install only this skill:
@@ -302,6 +304,7 @@ Everything lives in `./context-anatomy/<slug>/`. The slug is the part's name in 
 | Status `blocked` | A check failed the same way twice. Read `last_error` and `checks/*.json`, fix the cause, and ask the agent to continue. |
 | Status `no-browser` | Install Chrome or Chromium, or set `CHROME_PATH`, then run `check_features.mjs` (see workflow 6). |
 | `numbers` fails | A number on the page doesn't match its source anymore, often because the source file changed. Run `facts.mjs verify <build>` to see which one. |
+| `SyntaxError: Unexpected token '??='` when installing | Your Node is too old for the installer. Install Node 22 (`nvm install 22`, or `conda install -c conda-forge "nodejs>=22"` inside a conda environment), then run the install again. |
 | The page is blank offline | The page needs internet once, to load GSAP from cdnjs. |
 
 ## Versions
