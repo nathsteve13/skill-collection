@@ -26,6 +26,11 @@ Keep the idea. If a part of it fights the files (for example it shows a step tha
 - a kitchen: an order comes in, cooks prepare it, a checker tastes it, it goes out.
 Pick ideas where the number of stations matches the number of real parts. Never offer abstract floating layers.
 
+**Layout.** Offer the two layouts in one line each and record the choice in plan.md as `Layout: stations` or `Layout: one-machine` (story.json `layout`):
+- `stations` (default): one station per part on a base plate, wires between them. Best when the parts are many or work apart.
+- `one-machine`: the parts stacked into towers in step order, as one body. Best for a short pipeline the reader should feel as one machine.
+Either way every eligible part opens into its real pieces (scripts/pieces.mjs proposes them at stage steps).
+
 ## 3. Mapping rules
 | In the system | On the page | Part `kind` |
 |---|---|---|
@@ -81,7 +86,7 @@ Pick ideas where the number of stations matches the number of real parts. Never 
 Break-down views: none
 ```
 - `## Facts` lists every fact id the page needs, one line each: `- <ID> = <value> (...)`. Add each with `node scripts/facts.mjs add` before running `stage <build> plan`.
-- The last line is `Break-down views: none` or `Break-down views: <id>, <id>`. A break-down view opens one part into its pieces; plan one only when the pieces are the explanation.
+- The last line is `Break-down views: none` or `Break-down views: <id>, <id>`. A break-down view opens one part into its pieces. On runtime 2 every eligible part gets one (the rule is in the header of `scripts/pieces.mjs`); list the eligible parts here; add others only when their pieces are the explanation.
 
 ## 7. Asking for approval
 - Show the picture idea, the parts with their mapping, the numbered steps and the case. Keep it to one screen.

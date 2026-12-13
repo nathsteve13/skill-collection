@@ -2,7 +2,14 @@
 // context-anatomy: check_features.mjs <build folder>. Opens index.html in headless Chrome through the vendored
 // drive.mjs and checks every feature by id; takes shots/<viewport>-s<step>.png for every step at 1366x768, 1920x1080
 // and 390x844. Two ids need no browser (no-secrets, cdn-pinned). breakdowns-open is n/a only when plan.md says
-// "Break-down views: none". Writes checks/features.json, then counts the run with `new_build.mjs attempt <build> features`.
+// "Break-down views: none". Story schema 2 adds two ids (n/a for an older schema 1 story): breakdown-coverage (every
+// eligible part, by the rule in pieces.mjs, has a break-down whose pieces all have a where pointer and are drawn on the
+// machine inside the part; each opens, and Reassemble returns every piece to its assembled pose) and
+// micro-process-plays (for each step with micro: scrubbing through the step lights each listed piece in order with the
+// token on it, no part name or kind label covers the opened pieces and none is over 24 px tall on screen in that
+// close-up; the exploded view's "Play this part" lights the same pieces in the same order, also under reduced
+// motion; n/a when no step has micro). On schema 2, scrub-follows-timeline also checks that an open step sidebar
+// follows the scrubber and a seek to the step the Story is on. Writes checks/features.json, then counts the run with `new_build.mjs attempt <build> features`.
 // No Chromium (or CHROME_PATH names nothing): every id is written not-run, exit 3.
 // Exit 0 every id pass (or allowed n/a), 1 a fail, 2 usage error, 3 no browser.
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -10,10 +17,12 @@ import { dirname, join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { tmpdir } from "node:os";
+import { coverageProblems, eligibleParts } from "./pieces.mjs";
+import { loadFacts } from "./facts.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DRIVE = join(HERE, "vendor", "drive.mjs");
-export const IDS = ["story-bar", "ticks-equal-steps", "scrub-follows-timeline", "play-auto-pauses", "sidebar-every-step", "mini-picture-every-step", "where-to-check-every-step", "zoom", "deep-link", "reduced-motion", "viewports-no-hscroll", "line-ends-zero", "console-clean", "no-secrets", "cdn-pinned", "breakdowns-open"];
+export const IDS = ["story-bar", "ticks-equal-steps", "scrub-follows-timeline", "play-auto-pauses", "sidebar-every-step", "mini-picture-every-step", "where-to-check-every-step", "zoom", "deep-link", "reduced-motion", "viewports-no-hscroll", "line-ends-zero", "console-clean", "no-secrets", "cdn-pinned", "breakdowns-open", "breakdown-coverage", "micro-process-plays"];
 const VIEWPORTS = [[1366, 768], [1920, 1080], [390, 844]];
 const pad = (n) => String(n).padStart(2, "0");
 function localIso(d = new Date()) {
@@ -85,6 +94,10 @@ const C = {
       if(!__ck.near(S.master.time(),t))return R(false,"the timeline time does not follow the scrubber");
       const n=S.stepAt(t)+1;if(document.querySelector("#stN").textContent.trim()!==n+" / "+S.N)return R(false,"the step counter does not follow the scrubber")}
     for(let i=0;i<S.N;i++){sc.value=String(Math.round(S.LAB[i]/S.TOTAL*10000));sc.dispatchEvent(new Event("input",{bubbles:true}));if(!__ck.near(S.time(),S.LAB[i]))return R(false,"the scrubber does not land exactly on marker "+(i+1))}
+    if(CA.D.story.schema===2&&S.N>1){CA.side.openStep(0,true);const h2=()=>(document.querySelector("#sideBody h2")||{}).textContent||"";
+      for(const i of [Math.min(S.N-1,3),S.N-1,1]){const x=(i?S.LAB[i-1]:0)+S.DUR[i]*0.5;sc.value=String(Math.round(x/S.TOTAL*10000));sc.dispatchEvent(new Event("input",{bubbles:true}));const j=S.stepAt(S.time());
+        if(!h2().startsWith((j+1)+" "))return R(false,"the open sidebar shows '"+h2().slice(0,30)+"' while the Story is on step "+(j+1)+" (it does not follow the scrubber)")}
+      S.seek(S.LAB[0]*0.5);if(!h2().startsWith("1 "))return R(false,"the open sidebar does not follow a seek back to step 1")}
     S.seek(0);return R(true);`,
   "play-auto-pauses": `const S=CA.story,k=__ck;S.pause();S.seek(0);S.setSpeed(2);document.querySelector("#stThru").checked=false;document.querySelector("#stThru").dispatchEvent(new Event("change"));
     const n=Math.min(2,S.N);for(let i=0;i<n;i++){document.querySelector("#stPlay").click();if(!S.playing&&!CA.reduced())return R(false,"Play did not start");
@@ -130,6 +143,41 @@ const C = {
       document.querySelector("#bdRe").click();await __ck.sleep(CA.reduced()?50:900);
       document.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}));await __ck.sleep(100);if(!document.querySelector("#bd").hidden)return R(false,"Esc does not close break-down "+id);
       location.hash="#breakdown="+id;await __ck.sleep(CA.reduced()?100:900);if(document.querySelector("#bd").hidden)return R(false,"#breakdown="+id+" does not open it");CA.bd.close();}
+    location.hash="#story=1";await __ck.sleep(300);return R(true);`,
+  "breakdown-coverage": `const B=CA.D.story.breakdowns||[],want=__WANT__,sv=document.querySelector("#stage svg");
+    for(const id of want){const b=B.find((x)=>x.id===id);if(!b)return R(false,"eligible break-down "+id+" is not in story.json");
+      const part=sv.querySelector('[data-part="'+CSS.escape(b.part)+'"]');for(const pc of b.pieces)if(!part||!part.querySelector('[data-piece="'+CSS.escape(b.id+"/"+pc.id)+'"]'))return R(false,"break-down "+id+": piece "+pc.id+" is not drawn on the machine inside part "+b.part);
+      CA.bd.open(id);await __ck.sleep(CA.reduced()?60:1100);if(document.querySelector("#bd").hidden)return R(false,"break-down "+id+" did not open");
+      const ST=CA.bd.ST;if(ST.length!==b.pieces.length)return R(false,"break-down "+id+" shows "+ST.length+" pieces, story.json has "+b.pieces.length);
+      for(const s of ST){const r=s.el.getBoundingClientRect();if(r.width<3||r.height<3)return R(false,"break-down "+id+": piece "+s.p.id+" draws nothing")}
+      if(ST.every((s)=>Math.hypot(s.x-s.home.x,s.y-s.home.y)<1))return R(false,"break-down "+id+": the pieces did not move apart");
+      document.querySelector("#bdRe").click();await __ck.sleep(CA.reduced()?60:1900);
+      const off=ST.find((s)=>Math.hypot(s.x-s.home.x,s.y-s.home.y)>1.5||Math.abs(s.s-s.home.s)>1e-3);if(off)return R(false,"break-down "+id+": Reassemble left piece "+off.p.id+" away from its assembled pose");
+      CA.bd.close();await __ck.sleep(80)}
+    location.hash="#story=1";await __ck.sleep(300);return R(true);`,
+  "micro-process-plays": `const S=CA.story,B=CA.D.story.breakdowns||[],sv=document.querySelector("#stage svg"),tok=document.querySelector("#ca-mtok");let parts=[];
+    for(let i=0;i<S.N;i++){const st=S.STEPS[i];if(!Array.isArray(st.micro)||!st.micro.length)continue;const b=B.find((x)=>x.part===st.part);if(!b)return R(false,"step "+(i+1)+": micro on a part with no break-down");
+      if(!S.MIC[i])return R(false,"step "+(i+1)+": the page found no drawn piece for its micro list");const n=st.micro.length,t0=i?S.LAB[i-1]:0;
+      if(S.MIC[i].items.length!==n)return R(false,"step "+(i+1)+": "+(n-S.MIC[i].items.length)+" micro piece(s) are not drawn on the machine");
+      for(let j=0;j<n;j++){S.seek(t0+S.DUR[i]*(0.2+0.72*(j+0.5)/n));const id=st.micro[j].piece,el=sv.querySelector('[data-piece="'+CSS.escape(b.id+"/"+id)+'"]');
+        if(!el||!el.classList.contains("mon"))return R(false,"step "+(i+1)+": scrubbing to sub-step "+(j+1)+" does not light piece "+id);
+        if(sv.querySelectorAll(".mon").length!==1)return R(false,"step "+(i+1)+": more than one piece lit at sub-step "+(j+1));
+        if(tok.style.display==="none")return R(false,"step "+(i+1)+": no token at sub-step "+(j+1));
+        {const pe=sv.querySelector('[data-part="'+CSS.escape(st.part)+'"]'),rs=[...pe.querySelectorAll(".pc")].map((e)=>e.getBoundingClientRect()).filter((r)=>r.width||r.height);
+          const u=rs.reduce((a,r)=>({l:Math.min(a.l,r.left),t:Math.min(a.t,r.top),r:Math.max(a.r,r.right),b:Math.max(a.b,r.bottom)}),{l:1e9,t:1e9,r:-1e9,b:-1e9});
+          for(const L of sv.querySelectorAll("text.part-name, text.part-kind")){if(L.classList.contains("lab-off")||+getComputedStyle(L).opacity<0.3)continue;const r=L.getBoundingClientRect();if(!r.width)continue;
+            if(r.height>24)return R(false,"step "+(i+1)+": the label '"+L.textContent.slice(0,24)+"' is "+Math.round(r.height)+" px tall on screen in the close-up (at most 24)");
+            if(r.right>u.l&&r.left<u.r&&r.bottom>u.t&&r.top<u.b)return R(false,"step "+(i+1)+": the label '"+L.textContent.slice(0,24)+"' covers the opened pieces of part "+st.part)}}
+        for(let k=0;k<j;k++){const e2=sv.querySelector('[data-piece="'+CSS.escape(b.id+"/"+st.micro[k].piece)+'"]');if(st.micro[k].piece!==id&&!e2.classList.contains("mdone"))return R(false,"step "+(i+1)+": piece "+st.micro[k].piece+" is not marked done after it ran")}}
+      S.seek(t0+S.DUR[i]*0.05);if(sv.querySelector(".mon"))return R(false,"step "+(i+1)+": a piece is lit before the step's sub-steps start");
+      if(!parts.some((x)=>x[0]===b.id))parts.push([b.id,i])}
+    for(const [bid,i] of parts.slice(0,4)){CA.bd.open(bid);await __ck.sleep(CA.reduced()?60:1100);const want=S.STEPS[i].micro.map((m)=>m.piece);
+      if(document.querySelector("#bdPlay").hidden)return R(false,"break-down "+bid+": no Play this part button");
+      if(!CA.bd.playPart(i))return R(false,"break-down "+bid+": Play this part did not start");
+      await __ck.until(()=>!CA.bd.playing,want.length*1000+3000);await __ck.sleep(100);
+      const got=CA.bd.playLog.join(">"),exp=want.filter((x,k)=>x!==want[k-1]).join(">");if(got!==exp)return R(false,"break-down "+bid+": Play this part lit "+got+", the step lists "+exp);
+      const last=CA.bd.ST.find((s)=>s.p.id===want[want.length-1]);if(!last||!last.el.classList.contains("mon"))return R(false,"break-down "+bid+": the last piece is not lit at the end of the play");
+      CA.bd.close();await __ck.sleep(80)}
     location.hash="#story=1";await __ck.sleep(300);return R(true);`,
   "zoom-before": `CA.story.jump(0);await __ck.sleep(700);CA.side.close();CA.zoom.resetZoom();await __ck.sleep(100);window.__z0={vb:document.querySelector("#stage svg").getAttribute("viewBox"),dx:CA.zoom.U.dx,dy:CA.zoom.U.dy};
     document.querySelector("#zIn").click();await __ck.sleep(450);if(!(CA.zoom.U.z>1))return R(false,"+ did not zoom in");document.querySelector("#zIn").click();await __ck.sleep(450);window.__z0.dx=CA.zoom.U.dx;window.__z0.dy=CA.zoom.U.dy;return R(true);`,
@@ -185,14 +233,28 @@ function main(argv) {
 
   // run A: the main checks at 1366x768
   const want = planned || [];
+  let facts = []; try { facts = loadFacts(build).facts; } catch (e) { /* numbers reports it */ }
+  const schema2 = story.schema === 2, hasMicro = (story.steps || []).some((s) => Array.isArray(s.micro) && s.micro.length);
+  let eligible = [], covErr = null;
+  if (schema2 && root) { try { const el = eligibleParts(story, facts, root); eligible = (story.breakdowns || []).filter((b) => el[b.part]).map((b) => b.id); covErr = coverageProblems(story, facts, root)[0] || null; } catch (e) { covErr = "coverage could not be computed: " + e.message; } }
   const A = [["eval", PRELUDE], ev("story-bar"), ev("ticks-equal-steps"), ev("scrub-follows-timeline"), ev("play-auto-pauses"), ev("sidebar-every-step"), ev("mini-picture-every-step"), ev("where-to-check-every-step"), ev("deep-link")];
   if (want.length) A.push(["eval", wrap("breakdowns-open", C["breakdowns-open"].replace("__WANT__", JSON.stringify(want)))]);
+  if (schema2 && eligible.length) A.push(["eval", wrap("breakdown-coverage", C["breakdown-coverage"].replace("__WANT__", JSON.stringify(eligible)))]);
+  if (schema2 && hasMicro) A.push(ev("micro-process-plays"));
   A.push(...shots(build, "1366x768", N));
   A.push(["eval", `(async()=>{CA.story.jump(0);await new Promise((r)=>setTimeout(r,700));CA.side.close();CA.zoom.resetZoom();await new Promise((r)=>setTimeout(r,400));return null})()`], ["lines", null, "#stage"]);
   A.push(ev("zoom-before"), ["drag", "#stage svg", 0.5, 0.5, 0.62, 0.58, 12], ev("zoom"), ev("hscroll"));
   const runs = [["1366x768", url, A, ["--width", "1366", "--height", "768"]]];
   for (const [w, h] of VIEWPORTS.slice(1)) runs.push([`${w}x${h}`, url, [["eval", PRELUDE], ev("hscroll"), ...shots(build, `${w}x${h}`, N)], ["--width", String(w), "--height", String(h)]]);
-  runs.push(["reduced", url + "#story=" + Math.min(2, N), [["eval", PRELUDE], ev("deep-link", "deep-link-load"), ev("reduced-motion")], ["--width", "1366", "--height", "768", "--reduced"]]);
+  runs.push(["reduced", url + "#story=" + Math.min(2, N), [["eval", PRELUDE], ev("deep-link", "deep-link-load"), ev("reduced-motion"), ...(schema2 && hasMicro ? [ev("micro-process-plays")] : [])], ["--width", "1366", "--height", "768", "--reduced"]]);
+  // depth shots: each break-down exploded, and the first micro step half way through its sub-steps
+  if (schema2) {
+    const D = [["eval", PRELUDE]];
+    for (const b of (story.breakdowns || []).slice(0, 24)) D.push(["eval", `(async()=>{CA.bd.open(${JSON.stringify(b.id)});await new Promise((r)=>setTimeout(r,1300));return null})()`], ["shot", join(build, "shots", `bd-${b.id}.png`), "#app"], ["eval", `(async()=>{CA.bd.close();return null})()`]);
+    const mi = (story.steps || []).findIndex((s) => Array.isArray(s.micro) && s.micro.length);
+    if (mi >= 0) D.push(["eval", `(async()=>{CA.side.close();CA.zoom.resetZoom();const S=CA.story;S.seek((${mi}?S.LAB[${mi - 1}]:0)+S.DUR[${mi}]*0.6);await new Promise((r)=>setTimeout(r,300));return null})()`], ["shot", join(build, "shots", `micro-s${mi + 1}.png`), "#app"]);
+    runs.push(["depth-shots", url, D, ["--width", "1366", "--height", "768"]]);
+  }
 
   let noBrowser = false;
   for (const [name, target, actions, args] of runs) {
@@ -220,6 +282,11 @@ function main(argv) {
     const cdn = scanCdn(html); put("cdn-pinned", !cdn, cdn);
     if (planned && !planned.length) res["breakdowns-open"] = { result: "n/a", first_failed: null };
     else if (!planned) fail("breakdowns-open", 'plan.md has no line "Break-down views: none" or "Break-down views: <ids>"');
+    if (!schema2) { res["breakdown-coverage"] = { result: "n/a", first_failed: null }; res["micro-process-plays"] = { result: "n/a", first_failed: null }; }
+    else {
+      if (covErr) fail("breakdown-coverage", covErr); else if (!eligible.length) pass("breakdown-coverage");
+      if (!hasMicro && res["micro-process-plays"].result === "not-run") res["micro-process-plays"] = { result: "n/a", first_failed: null };
+    }
     for (const id of IDS) if (res[id].result === "not-run") fail(id, "this check did not report");
   }
   const out = { results: res, steps: N, viewports: VIEWPORTS.map(([w, h]) => `${w}x${h}`), checked_at: localIso(), browser: noBrowser ? "none" : "chromium" };

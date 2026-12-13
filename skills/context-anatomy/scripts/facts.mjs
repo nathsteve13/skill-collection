@@ -3,6 +3,10 @@
 // its source file (inside the root folder) and a locator; `add` re-reads the source before it records the fact.
 // `story` checks a draft story.json in code (every step: title, the four sidebar sections, a mini picture, a
 // where-to-check pointer; every number written as a fact placeholder {{ID}}) and only then writes story.json.
+// Schema 2 (story "schema": 2, needs runtime 2 = the build's runtime/VERSION "2", and the other way round): "layout"
+// stations | one-machine; every eligible part (scripts/pieces.mjs) has a break-down whose pieces all have a where
+// fact (checked on a complete story only); a step's "micro" lists 2 to 8 pieces of its own part's break-down, each
+// with a "say" of at most 240 characters. A runtime 1 build (no VERSION, no schema) is checked as before.
 //
 //   node facts.mjs add <build> --id F1 --source <path inside root> --locator <loc> [--value <v>] [--display <d>] [--kind value|where] [--note <t>] [--replace]
 //        locators: line:<n> | json:<pointer> (a .jsonl file is an array of its lines) | csv:<key column>=<value>:<column>
@@ -16,6 +20,7 @@
 import { appendFileSync, existsSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { coverageProblems } from "./pieces.mjs";
 
 export const PH = /\{\{([A-Za-z][A-Za-z0-9_-]{0,39})\}\}/g;
 export const ID_RE = /^[A-Za-z][A-Za-z0-9_-]{0,39}$/;
@@ -24,6 +29,8 @@ function localIso(d = new Date()) {
   const o = -d.getTimezoneOffset(), s = o >= 0 ? "+" : "-", a = Math.abs(o);
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}${s}${pad(Math.floor(a / 60))}:${pad(a % 60)}`;
 }
+export const nowIso = () => localIso();
+export function logLine(build, what, result) { log(build, what, result); }
 function log(build, what, result) {
   let stage = "unknown"; try { stage = JSON.parse(readFileSync(join(build, "build.json"), "utf8")).stage; } catch (e) { /* no build.json */ }
   try { appendFileSync(join(build, "LOG.md"), `${localIso()} | ${stage} | ${String(what).replace(/[|\n]/g, " ")} | ${String(result).replace(/[|\n]/g, " ")}\n`); } catch (e) { /* read-only */ }
@@ -112,7 +119,7 @@ export function loadFacts(build) {
   if (j.schema !== "context-anatomy/facts@1" || !Array.isArray(j.facts)) throw new Error("facts.json is malformed");
   return j;
 }
-function saveFacts(build, j) {
+export function saveFacts(build, j) {
   const ids = new Set();
   for (const f of j.facts) {
     if (!ID_RE.test(f.id) || ids.has(f.id)) throw new Error("fact ids must be unique and match " + ID_RE);
@@ -127,7 +134,9 @@ function saveFacts(build, j) {
 const KINDS = ["agent", "script", "store", "input", "output", "orchestrator", "person", "file", "service", "other"];
 const MINIS = ["steps", "rows", "toggle", "slider", "flow", "bars", "lamps"];
 const CAPS = { what: 320, technical: 650, in_case: 450, why: 300 };
-const NOT_TEXT = new Set(["id", "part", "camera", "kind", "mode", "where", "value", "threshold", "ui_numbers", "on", "pass", "min", "max", "step", "duration", "branch"]);
+const NOT_TEXT = new Set(["id", "part", "camera", "kind", "mode", "where", "value", "threshold", "ui_numbers", "on", "pass", "min", "max", "step", "duration", "branch", "piece", "unit", "layout", "schema"]);
+export const LAYOUTS = ["stations", "one-machine"];
+const UNITS = ["def", "heading", "stepline", "tool", "key", "record", "column", "entry", "table", "other"];
 // every text string in the story with its path (fact ids and numbers in fixed slots are not text)
 export function storyStrings(story) {
   const out = [];
@@ -147,12 +156,16 @@ export function strayDigits(s, ui) {
   while ((m = re.exec(bare))) if (!cover.some(([a, b]) => a <= m.index && m.index + m[0].length <= b)) bad.push(m[0]);
   return bad;
 }
-export function validateStory(story, facts, { partial = false } = {}) {
+export function validateStory(story, facts, { partial = false, root = null, runtime = 1 } = {}) {
   const E = [], Wn = [], F = Object.fromEntries(facts.map((f) => [f.id, f]));
   const str = (v, where, max) => { if (typeof v !== "string" || !v.trim()) { E.push(`${where} must be a non-empty string`); return false; } if (max && v.length > max) E.push(`${where} is ${v.length} characters (at most ${max}: one 390 px screen)`); return true; };
   const ids = (list, where, kind) => { if (!Array.isArray(list)) { E.push(`${where} must be a list of fact ids`); return; } for (const id of list) { if (!F[id]) E.push(`${where}: ${id} is not in facts.json`); else if (kind && F[id].kind !== kind) E.push(`${where}: ${id} is not a "${kind}" fact`); } };
   const numFact = (id, where) => { if (!F[id]) { E.push(`${where}: ${id} is not in facts.json`); return null; } const n = numOf(F[id].display ?? F[id].value); if (n == null) E.push(`${where}: fact ${id} is not a number`); return n; };
   if (!story || typeof story !== "object") return { errors: ["story.json must be an object"], warnings: [] };
+  if (story && story.schema != null && story.schema !== 2) E.push("schema must be 2 (or absent for an old build)");
+  if (runtime >= 2 && story && story.schema !== 2) E.push('schema: this build runs runtime 2, so story.json needs "schema": 2 (run pieces.mjs propose)');
+  if (story && story.schema === 2 && runtime < 2) E.push("schema 2 needs runtime 2 in the build folder (runtime/VERSION): upgrade the build with new_build.mjs upgrade");
+  if (story && story.layout != null && !LAYOUTS.includes(story.layout)) E.push("layout must be one of " + LAYOUTS.join("|"));
   str(story.title, "title", 90); str(story.case_label, "case_label", 160); str(story.level, "level", 200);
   if (!["case", "code-path"].includes(story.mode)) E.push("mode must be case | code-path");
   const ui = story.ui_numbers || [];
@@ -175,7 +188,7 @@ export function validateStory(story, facts, { partial = false } = {}) {
     str(b.title, `${w}.title`, 80);
     if (!Array.isArray(b.pieces) || b.pieces.length < 2 || b.pieces.length > 24) E.push(`${w}.pieces: 2 to 24 pieces`);
     const seen = new Set();
-    (b.pieces || []).forEach((pc, j) => { const v = `${w}.pieces[${j}]`; if (!ID_RE.test(pc.id || "") || seen.has(pc.id)) E.push(`${v}.id unique`); seen.add(pc.id); str(pc.name, `${v}.name`, 60); str(pc.what, `${v}.what`, CAPS.what); if (pc.where) ids(pc.where, `${v}.where`, "where"); });
+    (b.pieces || []).forEach((pc, j) => { const v = `${w}.pieces[${j}]`; if (!ID_RE.test(pc.id || "") || seen.has(pc.id)) E.push(`${v}.id unique`); seen.add(pc.id); str(pc.name, `${v}.name`, 60); str(pc.what, `${v}.what`, CAPS.what); if (pc.where) ids(pc.where, `${v}.where`, "where"); if (pc.unit != null && !UNITS.includes(pc.unit)) E.push(`${v}.unit must be one of ${UNITS.join("|")}`); });
   });
   const steps = Array.isArray(story.steps) ? story.steps : (E.push("steps must be a list"), []);
   if (!partial && !steps.length) E.push("steps: at least one step");
@@ -188,6 +201,13 @@ export function validateStory(story, facts, { partial = false } = {}) {
     if (s.part != null && !pids.has(s.part)) E.push(`${w}.part ${s.part} is not a part`);
     if (s.camera != null && !pids.has(s.camera)) E.push(`${w}.camera ${s.camera} is not a part`);
     if (s.duration != null && !(typeof s.duration === "number" && s.duration >= 1 && s.duration <= 8)) E.push(`${w}.duration: 1 to 8 seconds`);
+    if (s.micro != null) {
+      const bd = (story.breakdowns || []).find((b) => b.part === s.part), have = new Set(((bd && bd.pieces) || []).map((p) => p.id));
+      if (story.schema !== 2) E.push(`${w}.micro needs "schema": 2`);
+      else if (!bd) E.push(`${w}.micro: the step's part ${s.part} has no break-down pieces`);
+      else if (!Array.isArray(s.micro) || s.micro.length < 2 || s.micro.length > 8) E.push(`${w}.micro: 2 to 8 entries`);
+      else s.micro.forEach((m, j) => { if (!m || !have.has(m.piece)) E.push(`${w}.micro[${j}].piece ${m && m.piece} is not a piece of break-down ${bd.id}`); str(m && m.say, `${w}.micro[${j}].say`, 240); });
+    }
     if (partial) return;
     if (!s.part) E.push(`${w}.part: name the part that acts in this step`);
     const sb = s.sidebar || {};
@@ -219,8 +239,10 @@ export function validateStory(story, facts, { partial = false } = {}) {
     const bad = strayDigits(s, ui);
     if (bad.length) E.push(`${path}: number "${bad[0]}" is written by hand; use a fact placeholder {{ID}} (or ui_numbers)`);
   }
+  if (!partial && root && story.schema === 2) for (const c of coverageProblems(story, facts, root)) E.push("coverage: " + c);
   return { errors: E, warnings: Wn };
 }
+export const runtimeOf = (build) => { try { return +readFileSync(join(build, "runtime", "VERSION"), "utf8").trim() || 1; } catch (e) { return 1; } };
 
 // ------------------------------------------------------------------ commands
 function arg(argv, flag, dflt = null) { const i = argv.indexOf(flag); return i >= 0 && i + 1 < argv.length ? argv[i + 1] : dflt; }
@@ -253,7 +275,7 @@ function report(r) { for (const w of r.warnings) console.log("WARN  " + w); for 
 function cmdStory(build, draftPath, argv) {
   if (!draftPath) fail("usage: story <build> <draft.json> [--partial]");
   let story; try { story = JSON.parse(readFileSync(resolve(draftPath), "utf8")); } catch (e) { fail("draft is not valid JSON: " + e.message); }
-  const partial = argv.includes("--partial"), r = validateStory(story, loadFacts(build).facts, { partial });
+  const partial = argv.includes("--partial"), r = validateStory(story, loadFacts(build).facts, { partial, root: rootOf(build), runtime: runtimeOf(build) });
   report(r);
   if (r.errors.length) { log(build, "facts.mjs story", `refused: ${r.errors.length} error(s); first: ${r.errors[0]}`); fail(`story.json NOT written: ${r.errors.length} error(s)`); }
   const tmp = join(build, "story.json.tmp"); writeFileSync(tmp, JSON.stringify(story, null, 2) + "\n"); renameSync(tmp, join(build, "story.json"));
@@ -263,7 +285,7 @@ function cmdStory(build, draftPath, argv) {
 }
 function cmdCheckStory(build) {
   const p = join(build, "story.json"); if (!existsSync(p)) fail("story.json is missing");
-  const r = validateStory(JSON.parse(readFileSync(p, "utf8")), loadFacts(build).facts); report(r);
+  const r = validateStory(JSON.parse(readFileSync(p, "utf8")), loadFacts(build).facts, { root: rootOf(build), runtime: runtimeOf(build) }); report(r);
   console.log(r.errors.length ? `story.json is not complete: ${r.errors.length} error(s)` : "story.json is complete");
   process.exit(r.errors.length ? 1 : 0);
 }

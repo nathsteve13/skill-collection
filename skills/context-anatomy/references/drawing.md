@@ -5,7 +5,7 @@ This file answers one question: how to draw the machine in drawing.mjs with the 
 Read it at stage skeleton. The craft rules are condensed from anatomy (github.com/wheresryan22/anatomy, MIT, Copyright (c) 2026 Ryan; the notice is in `scripts/vendor/LICENSE-anatomy`). The kit is `scripts/vendor/iso-kit.mjs`; each build gets a copy in `runtime/iso-kit.mjs`.
 
 ## 1. The drawing module
-`drawing.mjs` sits in the build folder. Without it, `build.mjs` draws a default machine: one station per part on a base plate, a shape per `kind`, and a wire for each hand-off in step order. Start from the default and add to it:
+`drawing.mjs` sits in the build folder and is optional. Without it, `build.mjs` draws a default machine from story.json: each part is built from its break-down pieces (a script or orchestrator is a stack of drawers or modules, one per piece; an agent is a desk with a tool rack, one canister per tool, and binders for its sections; a store is drums or shelf boxes), with a wire for each hand-off in step order. story.json `layout` picks the arrangement: `stations` (default: one station per part on a base plate) or `one-machine` (the parts stacked into towers, in step order, as one body). Start from the default and add to it:
 
 ```js
 export default function draw(ctx) {
@@ -25,7 +25,8 @@ The returned object:
 | `pieces` | `{ breakdownId: { pieceId: svg } }` drawings for break-down pieces |
 | `css`, `script` | extra styles, and extra page script (motion hooks) |
 
-Guards in `build.mjs` stop the build when a part has no `<g data-part="<id>">`, a placeholder names no fact, or a step points at no "where" fact. Every part group needs `class="part"`, `tabindex="0"` and `role="button"` so a click or Enter opens its sidebar.
+Guards in `build.mjs` stop the build when a part has no `<g data-part="<id>">`, a placeholder names no fact, a step points at no "where" fact, a step has `micro` on a part with no break-down, or a `micro` piece is not drawn on the machine. On runtime 2 every piece of a break-down is drawn INSIDE its part as `<g class="pc" data-piece="<breakdown id>/<piece id>" data-spread="dx dy" data-pop="dx dy">`: `data-spread` is how far the piece moves when the part opens for its micro-process, `data-pop` how far it slides out while it acts. The default does this. A `drawing.mjs` that does not draw a break-down's pieces keeps its own bodies and positions: build.mjs adds a generated pieces layer inside that part (`<g class="pclayer">`), hidden while the part is assembled and shown, with its own close-up camera, while the part opens for its micro-process; `pieces` falls back to the generated drawings. A drawing that draws the pieces itself (copy the piece groups from `ctx.base().svg`, or draw them) gets no layer.
+Part names (`text.part-name`, `text.part-kind`) keep at most 14 and 11 px on screen however close the camera goes, and in a close-up the names that would sit on the part's opened pieces are hidden; checked in micro-process-plays. Every part group needs `class="part"`, `tabindex="0"` and `role="button"` so a click or Enter opens its sidebar.
 
 ## 2. Craft rules
 - **A real object.** The reader names the machine at a glance: a workshop line, a sorting office, a kitchen pass. Never abstract floating slabs.
@@ -69,7 +70,8 @@ d.script = `window.CA_MOTION = {
 - Calm, eased moves of 0.4 to 0.8 seconds. No snapping, no bounce on the main machine.
 - Reduced motion: the runtime jumps from marker to marker, and the kit stops endless CSS animations (flow wires, pulsing dots). Add no endless animation of its own without a `prefers-reduced-motion` rule.
 
-## 8. Break-down views
-- Plan one only when the part's pieces are the explanation (what feeds what, in what order).
-- Choose the pieces the real thing comes apart into: functions of a script, stages of an agent's prompt, tables of a store.
-- Each piece drawing in `pieces` is a small solid group in its own coordinates; the runtime lays the pieces out, lets the reader drag them, and opens each piece's sidebar.
+## 8. Break-down views and the micro-process
+- Runtime 2: every eligible part gets a break-down (`scripts/pieces.mjs` decides which and proposes the pieces: functions of a script, tools and sections of an agent, keys, columns or tables of a store, steps of an orchestrator). Rename and describe the pieces; never drop one of an eligible part.
+- The break-down view lifts the drawn pieces off the machine: the first pose is the assembled part, Take apart lays them out, Reassemble puts them back, and "Play this part" lights them in the order of a step's `micro` list with a moving token.
+- On the machine, a step with `micro` opens its part (pieces move along `data-spread`), then lights each piece in order (`.mon`, done ones `.mdone`) while a token moves between them; it is a pure function of Story time, so scrubbing shows every moment, and reduced motion only changes the easing.
+- A runtime 1 build keeps its hand-planned break-downs (plan.md `Break-down views:`) until it is upgraded (`new_build.mjs upgrade`).

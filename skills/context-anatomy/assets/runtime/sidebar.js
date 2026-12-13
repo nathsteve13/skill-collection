@@ -31,6 +31,7 @@
     render(`<div class="sidehead"><h2>${i + 1} · ${html(st.title)}${p ? `<small>${html(p.name)}${p.real ? " (" + html(p.real) + ")" : ""}</small>` : ""}</h2></div>${notes(st)}
       <h3>What happens</h3><p class="what">${html(sb.what)}</p>
       <div class="mini" id="mini"></div>
+      ${Array.isArray(st.micro) && bd ? `<h3>Inside the part</h3><ol class="micro">${st.micro.map((m) => { const pc = bd.pieces.find((x) => x.id === m.piece); return `<li><b>${html(pc ? pc.name : m.piece)}</b>: ${html(m.say)}</li>`; }).join("")}</ol><p><button type="button" class="bdbtn" data-bd="${esc(bd.id)}" data-play="${i}">&#9654; Play this part</button></p>` : ""}
       <h3>The technical part</h3><p class="tech">${html(sb.technical)}</p>
       <h3>In this case</h3><p class="incase">${html(sb.in_case)}</p>
       <h3>Why it matters</h3><p class="why">${html(sb.why)}</p>
@@ -62,7 +63,7 @@
       ${pc.where && pc.where.length ? `<p class="chk"><span>Where to check</span>${where(pc.where)}</p>` : ""}`,
       { kind: "piece", bd: bd.id, k });
   }
-  document.addEventListener("click", (ev) => { const b = ev.target.closest && ev.target.closest("[data-bd]"); if (b && CA.bd) CA.bd.open(b.dataset.bd); });
+  document.addEventListener("click", (ev) => { const b = ev.target.closest && ev.target.closest("[data-bd]"); if (b && CA.bd) { CA.bd.open(b.dataset.bd); if (b.dataset.play != null) setTimeout(() => CA.bd.playPart(+b.dataset.play), CA.reduced() ? 0 : 1000); } });
 
   // ------------------------------------------------------------------ mini pictures
   const W = 340;

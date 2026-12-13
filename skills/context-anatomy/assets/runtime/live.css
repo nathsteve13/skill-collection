@@ -1,0 +1,87 @@
+/* context-anatomy runtime: live.css. LIVE MODE ONLY, injected by serve.mjs at response time. The LIVE pill (top right of
+   the stage), the card panel (laptop: docked right; phone: a bottom sheet), the query bar (laptop: bottom of the stage;
+   phone: a bottom sheet), the waiting banner, the beams and the target ring. The sidebar (z 10) stays above all of it. */
+.lv-pill{position:fixed;z-index:7;right:12px;top:calc(var(--hudH,56px) + 10px);display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;max-width:calc(100vw - 24px);background:var(--card);border:1px solid var(--line2);border-radius:999px;padding:4px 6px 4px 12px;font-size:12.5px;color:var(--ink2);box-shadow:0 4px 18px #0005}
+.lv-pill b{color:var(--good);letter-spacing:.08em;font-size:12px}
+.lv-dot{width:9px;height:9px;border-radius:50%;background:var(--good);box-shadow:0 0 0 0 color-mix(in srgb,var(--good) 60%,transparent);animation:lvPulse 1.6s ease-out infinite}
+.lv-pill.paused .lv-dot,.lv-pill.lost .lv-dot{background:var(--amber);animation:none}.lv-pill.paused b{color:var(--amber)}
+.lv-pill.lost b{color:var(--bad)}
+.lv-clock{font-family:var(--anatomy-mono);font-size:11.5px;color:var(--ink)}
+.lv-follow{font-size:11.5px;color:var(--mute)}
+.lv-pill button{min-height:28px;padding:2px 10px;font-size:12px;border-radius:999px}
+.lv-pill button[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
+#lvBack{background:var(--amber)!important;color:#111!important;border-color:var(--amber)!important;font-weight:700}
+@keyframes lvPulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--good) 55%,transparent)}100%{box-shadow:0 0 0 9px transparent}}
+/* card panel */
+.lv-card{position:fixed;z-index:7;right:12px;top:calc(var(--hudH,56px) + 56px);bottom:calc(var(--barH,96px) + 10px);width:350px;max-width:calc(100vw - 24px);display:none;flex-direction:column;gap:6px;overflow:auto;overscroll-behavior:contain;background:var(--card);border:1px solid var(--line2);border-radius:12px;padding:10px 12px;box-shadow:0 10px 40px #0007}
+.lv-card.open{display:flex}
+.lv-card>*{flex-shrink:0}
+.lv-head{display:flex;align-items:center;gap:8px;position:sticky;top:-10px;background:var(--card);padding:2px 0 4px;z-index:1}
+.lv-head b{color:var(--ink);font-size:15px}.lv-counts{font-size:12px;color:var(--mute);flex:1}
+.lv-x{min-height:28px;padding:2px 9px;font-size:12px}
+.lv-latest,.lv-rows{display:flex;flex-direction:column;gap:3px}
+.lv-traces{display:flex;flex-wrap:wrap;gap:4px;border-top:1px dashed var(--line2);border-bottom:1px dashed var(--line2);padding:6px 0;max-height:132px;overflow:auto}
+.lv-tr{display:flex;flex-wrap:wrap;align-items:center;gap:4px;min-height:30px;padding:3px 8px;font-size:12px;text-align:left}
+.lv-tr b{color:var(--ink);font-family:var(--anatomy-mono)}.lv-tr.sel{border-color:var(--amber);box-shadow:inset 0 0 0 1px var(--amber)}
+.lv-row{display:grid;grid-template-columns:auto 1fr auto;gap:0 8px;text-align:left;min-height:0;padding:4px 7px;font-size:12px;border-radius:7px;background:var(--soft)}
+.lv-row .lv-t{font-family:var(--anatomy-mono);color:var(--mute);font-size:11px}
+.lv-row .lv-s{color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lv-row .lv-k{font-family:var(--anatomy-mono);font-size:10.5px;text-transform:uppercase;color:var(--sel)}
+.lv-row .lv-v{grid-column:1/-1;color:var(--ink2);overflow-wrap:anywhere}
+.lv-row .lv-src{grid-column:1/-1;font-size:10.5px;color:var(--amber);overflow-wrap:anywhere}
+.lv-row.k-verdict{border-color:color-mix(in srgb,var(--o4) 60%,var(--line2))}.lv-row.k-outcome{border-color:color-mix(in srgb,var(--good) 45%,var(--line2))}
+.lv-claim{color:var(--o4);font-weight:650}
+.lv-detail h3{margin:6px 0 4px;font-size:14px;color:var(--ink)}
+.lv-chips{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:4px}
+.lv-chip{font-size:11px;padding:1px 7px;border-radius:999px;background:var(--chip);border:1px solid var(--line2);color:var(--ink2);white-space:nowrap}
+.lv-chip.good{border-color:var(--good);color:var(--good)}.lv-chip.bad{border-color:var(--bad);color:var(--bad)}.lv-chip.claim{border-color:var(--o4);color:var(--o4)}.lv-chip.none{border-style:dashed}
+.lv-note{font-size:12px;color:var(--ink);margin:2px 0 6px}
+.lv-empty{font-size:12.5px;color:var(--mute)}
+.lv-sub{margin:8px 0 2px;font-size:11.5px;color:var(--mute);font-weight:650;text-transform:uppercase;letter-spacing:.06em;border-top:1px dashed var(--line2);padding-top:6px}
+/* query bar */
+.lv-query{position:fixed;z-index:7;left:12px;right:12px;bottom:calc(var(--barH,96px) + 8px);display:none;flex-direction:column;gap:4px;background:var(--card);border:1px solid var(--line2);border-radius:10px;padding:6px 8px;box-shadow:0 6px 24px #0006}
+.lv-query.open{display:flex}
+body.ca-live .lv-query.open{right:calc(12px + 350px + 12px)}
+body.sideopen .lv-query.open{right:calc(12px + 384px + 12px)}
+.lv-qf{display:flex;gap:6px;align-items:center}
+.lv-qf input{flex:1;min-width:0;height:34px;border-radius:8px;border:1px solid var(--line2);background:var(--soft);padding:0 9px;font-family:var(--anatomy-mono);font-size:12.5px}
+.lv-saved{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.lv-saved button{min-height:26px;padding:1px 8px;font-size:11.5px}
+.lv-tables{font-size:11px;color:var(--mute);font-family:var(--anatomy-mono);margin-right:4px}
+.lv-qout{max-height:34vh;overflow:auto}
+.lv-qinfo{font-size:11.5px;color:var(--mute)}
+.lv-err{font-size:13px;color:var(--ink);background:color-mix(in srgb,var(--bad) 14%,transparent);border:1px solid color-mix(in srgb,var(--bad) 40%,transparent);border-radius:8px;padding:5px 8px}
+.lv-tablebox{overflow:auto;max-width:100%}
+.lv-qout table{border-collapse:collapse;font-size:11.5px;font-family:var(--anatomy-mono)}
+.lv-qout th,.lv-qout td{border:1px solid var(--line);padding:2px 6px;text-align:left;white-space:nowrap;max-width:28em;overflow:hidden;text-overflow:ellipsis}
+.lv-qout th{position:sticky;top:0;background:var(--chip);color:var(--ink)}
+/* waiting banner */
+.lv-wait{position:fixed;z-index:7;left:50%;transform:translateX(-50%);top:calc(var(--hudH,56px) + 12px);max-width:min(560px,calc(100vw - 24px));background:color-mix(in srgb,var(--amber) 18%,var(--card));border:1px solid var(--amber);color:var(--ink);border-radius:10px;padding:5px 12px;font-size:13px;overflow-wrap:anywhere}
+.lv-wait[hidden]{display:none}
+/* beams and the target ring (inside the stage SVG, world units) */
+.lv-beams{pointer-events:none}
+.lv-beam path{fill:none;stroke:var(--sel);stroke-width:1.6;stroke-linecap:round}
+.lv-beam.flying path{stroke-dasharray:5 4;animation:lvFly 1s linear infinite}
+.lv-beam .lv-head{fill:var(--sel)}
+.lv-beam.landed.inside path{stroke:var(--good)}.lv-beam.landed.outside path{stroke:var(--bad)}
+.lv-hit-dot{fill:var(--ink);stroke:var(--bg);stroke-width:.8}
+.lv-beam.inside .lv-hit-dot{fill:var(--good)}.lv-beam.outside .lv-hit-dot{fill:var(--bad)}
+.lv-beam-t{display:none;fill:var(--ink);font-family:var(--anatomy-mono);paint-order:stroke;stroke:var(--bg);stroke-width:3}
+.lv-beam.newest .lv-beam-t{display:block}
+.lv-ring-out{fill:none;stroke:var(--line2);stroke-width:1;stroke-dasharray:3 3}
+.lv-ring-in{fill:color-mix(in srgb,var(--good) 12%,transparent);stroke:var(--good);stroke-width:1.2}
+.lv-ring-c{fill:var(--ink)}
+.lv-ring-t{fill:var(--mute);font-family:var(--anatomy-mono)}
+@keyframes lvFly{to{stroke-dashoffset:-18}}
+.part.lv-lit .iso-edge{stroke:var(--sel)!important;stroke-width:1.6}
+.part.lv-culprit .iso-edge{stroke:var(--o4)!important}
+.part.lv-culprit>.iso-solid>.iso-top{fill:color-mix(in srgb,var(--o4) 30%,var(--anatomy-top))}
+@media (prefers-reduced-motion:reduce){.lv-dot{animation:none}.lv-beam.flying path{animation:none}}
+/* phone: the pill sits under the HUD; card and query are bottom sheets above the Story bar, one at a time */
+@media (max-width:700px){
+ .lv-pill{left:8px;right:8px;top:calc(var(--hudH,56px) + 6px);border-radius:12px;padding:4px 6px 4px 10px}
+ .lv-clock{flex-basis:100%;order:5}
+ .lv-card,.lv-query{left:0;right:0!important;width:auto;max-width:none;top:auto;bottom:var(--barH,96px);max-height:52svh;border-radius:14px 14px 0 0}
+ .lv-query{overflow:auto}
+ .lv-wait{top:auto;bottom:calc(var(--barH,96px) + 8px)}
+}

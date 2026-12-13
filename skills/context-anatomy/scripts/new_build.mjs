@@ -10,6 +10,15 @@
 //   node new_build.mjs reject <build> --words "<the user's reply>"      a change request or a no: revise plan.md, ask again
 //   node new_build.mjs error <build> no-case|gather-failed|not-found|no-approval
 //   node new_build.mjs attempt <build> features|numbers   (run by the check scripts: counts runs, trips the breaker)
+//   node new_build.mjs upgrade <build> [--new-drawing]   a verified build made before runtime 2 gets depth: backs up
+//        index.html, story.json, plan.md, drawing.mjs, build.mjs and build.json into v1/ (v1-2 ...), copies runtime 2,
+//        runs `pieces.mjs propose` into story.proposed.json (break-downs per eligible part, micro per step), adds an
+//        "## Upgrade" section to plan.md, and moves the build back to stage plan, status waiting (one approval).
+//        The case, facts.json and the approved steps are kept. Attempts restart at 0 (the old counts stay in
+//        v1/build.json). The build's own drawing.mjs STAYS (hybrid): its bodies and positions draw the assembled
+//        machine as before, and build.mjs adds a generated pieces layer inside each part whose pieces it does not draw
+//        (shown only while the part opens, explodes or plays its micro-process). --new-drawing moves drawing.mjs to
+//        v1/ instead and the generated default draws the whole machine.
 //
 // Exit codes: 0 ok; 1 refused (the reason is printed); 2 usage; 4 a build with this slug exists (ask: resume or new);
 // 5 the folder exists without build.json (never touch it); 6 Node too old.
@@ -23,7 +32,9 @@ export const STAGES = ["started", "context", "plan", "approved", "skeleton", "st
 export const STATUSES = ["running", "waiting", "stopped", "blocked", "no-browser", "finished"];
 export const FLAGS = ["normal", "degraded", "fallback"];
 export const STOPS = ["no-case", "gather-failed", "not-found", "no-approval"];
-export const FEATURE_IDS = ["story-bar", "ticks-equal-steps", "scrub-follows-timeline", "play-auto-pauses", "sidebar-every-step", "mini-picture-every-step", "where-to-check-every-step", "zoom", "deep-link", "reduced-motion", "viewports-no-hscroll", "line-ends-zero", "console-clean", "no-secrets", "cdn-pinned", "breakdowns-open"];
+export const FEATURE_IDS = ["story-bar", "ticks-equal-steps", "scrub-follows-timeline", "play-auto-pauses", "sidebar-every-step", "mini-picture-every-step", "where-to-check-every-step", "zoom", "deep-link", "reduced-motion", "viewports-no-hscroll", "line-ends-zero", "console-clean", "no-secrets", "cdn-pinned", "breakdowns-open", "breakdown-coverage", "micro-process-plays"];
+export const RUNTIME_VERSION = 2;
+const RUNTIME_FILES = ["story.js", "sidebar.js", "zoom.js", "breakdown.js", "shell.css", "shell.html", "VERSION"];
 const FIELDS = ["slug", "stage", "status", "confidence_flag", "approved", "attempts", "last_error", "plan_rounds"];
 const MAX_RUNS = 4;
 
@@ -135,7 +146,10 @@ function exitOf(build, stage, b) {
     for (const f of ["checks/features.json", "checks/numbers.json"]) if (!has(f)) need.push(f);
     if (!need.length) {
       const fe = JSON.parse(readFileSync(join(build, "checks/features.json"), "utf8")), nu = JSON.parse(readFileSync(join(build, "checks/numbers.json"), "utf8"));
-      const notPass = FEATURE_IDS.filter((id) => !(fe.results[id] && (fe.results[id].result === "pass" || (fe.results[id].result === "n/a" && id === "breakdowns-open"))));
+      const st = has("story.json") ? JSON.parse(readFileSync(join(build, "story.json"), "utf8")) : {};
+      // n/a: breakdowns-open (plan says none); the two depth ids for a schema 1 story (an old build); micro-process-plays when no step has micro
+      const naOk = (id) => id === "breakdowns-open" || (st.schema !== 2 && (id === "breakdown-coverage" || id === "micro-process-plays")) || (id === "micro-process-plays" && !(st.steps || []).some((x) => Array.isArray(x.micro)));
+      const notPass = FEATURE_IDS.filter((id) => !(fe.results[id] && (fe.results[id].result === "pass" || (fe.results[id].result === "n/a" && naOk(id)))));
       if (notPass.length) need.push("features passing: " + notPass.join(", "));
       if (nu.result !== "pass") need.push("numbers passing");
       const ih = mtime(join(build, "index.html"));
@@ -172,7 +186,7 @@ function cmdInit(argv) {
   }
   mkdirSync(join(dir, "runtime"), { recursive: true }); mkdirSync(join(dir, "checks"), { recursive: true }); mkdirSync(join(dir, "shots"), { recursive: true });
   const RT = join(SKILL, "assets", "runtime");
-  for (const f of ["story.js", "sidebar.js", "zoom.js", "breakdown.js", "shell.css", "shell.html"]) copyFileSync(join(RT, f), join(dir, "runtime", f));
+  for (const f of RUNTIME_FILES) copyFileSync(join(RT, f), join(dir, "runtime", f));
   copyFileSync(join(SKILL, "scripts", "vendor", "iso-kit.mjs"), join(dir, "runtime", "iso-kit.mjs"));
   copyFileSync(join(RT, "build.template.mjs"), join(dir, "build.mjs"));
   writeBuild(dir, { slug, stage: "started", status: "running", confidence_flag: null, approved: null, attempts: {}, last_error: null, plan_rounds: 0 });
@@ -292,6 +306,49 @@ function cmdAttempt(build, which) {
   else if (b.status === "stopped") console.log(`STOP: ${b.last_error} (run ${MAX_RUNS} of ${MAX_RUNS}).`);
 }
 
+async function cmdUpgrade(build, argv) {
+  const b = readBuild(build), has = (f) => existsSync(join(build, f));
+  if (b.stage !== "verified") refuse(`upgrade needs a verified build (stage is ${b.stage}); finish it first`);
+  let rt = 1; try { rt = +readFileSync(join(build, "runtime", "VERSION"), "utf8").trim() || 1; } catch (e) { /* runtime 1 */ }
+  const story = JSON.parse(readFileSync(join(build, "story.json"), "utf8"));
+  if (rt >= RUNTIME_VERSION && story.schema === 2) refuse("this build already runs runtime 2 with a schema 2 story");
+  if (!has("context.json")) refuse("context.json is missing: run gather_context.mjs <root> \"<words>\" --out <build> first");
+  const ctx = JSON.parse(readFileSync(join(build, "context.json"), "utf8"));
+  if (!ctx.root || !existsSync(ctx.root)) refuse(`context.json names the root ${ctx.root || "(none)"}, which is not readable here`);
+  console.log("context.json names a readable root and the proposal needs only that root, story.json and facts.json: the gatherer is not re-run.");
+  let v = "v1", n = 2; while (existsSync(join(build, v))) v = `v1-${n++}`;
+  mkdirSync(join(build, v));
+  const backed = [];
+  for (const f of ["index.html", "story.json", "plan.md", "drawing.mjs", "build.mjs", "build.json"]) if (has(f)) { copyFileSync(join(build, f), join(build, v, f)); backed.push(f); }
+  const hadDrawing = has("drawing.mjs"), keep = !argv.includes("--new-drawing") && hadDrawing;
+  if (has("drawing.mjs") && !keep) renameSync(join(build, "drawing.mjs"), join(build, v, "drawing.mjs"));
+  const RT = join(SKILL, "assets", "runtime");
+  mkdirSync(join(build, "runtime"), { recursive: true });
+  for (const f of RUNTIME_FILES) copyFileSync(join(RT, f), join(build, "runtime", f));
+  copyFileSync(join(SKILL, "scripts", "vendor", "iso-kit.mjs"), join(build, "runtime", "iso-kit.mjs"));
+  copyFileSync(join(RT, "build.template.mjs"), join(build, "build.mjs"));
+  const { propose } = await import("./pieces.mjs");
+  const r = propose(build, story), draft = join(build, "story.proposed.json");
+  writeFileSync(draft, JSON.stringify(r.story, null, 2) + "\n");
+  const P = r.story, bds = P.breakdowns || [], micro = (P.steps || []).filter((s) => Array.isArray(s.micro));
+  const partName = (id) => ((P.parts || []).find((p) => p.id === id) || {}).name || id;
+  const lines = ["", "## Upgrade (runtime 2: depth)", `Backed up in ${v}/: ${backed.join(", ")}. Kept: the case, facts.json, the parts and the approved steps.`,
+    `- Break-downs (${bds.length}): ` + bds.map((x) => `${x.id} (${partName(x.part)}, ${x.pieces.length} pieces)`).join("; "),
+    `- Micro-process (${micro.length} steps): ` + micro.map((s) => `${s.id}: ${s.micro.map((m) => m.piece).join(" > ")}`).join("; "),
+    `- Layout: ${P.layout} (the other choice is ${P.layout === "stations" ? "one-machine" : "stations"}: parts chained into one body)`,
+    `- Drawing: ${keep ? "the build's own drawing.mjs is kept: the assembled machine looks as before; a generated pieces layer inside each part with a break-down shows while that part opens, explodes or plays its micro-process (--new-drawing would replace it with the generated default)" : hadDrawing ? `the build's drawing.mjs moved to ${v}/; the generated default draws every part from its pieces` : "the generated default draws every part from its pieces"}`,
+    `- Draft: story.proposed.json (save it with facts.mjs story after the yes). New facts: ${r.added.length} (one where pointer per piece).`];
+  let plan = readFileSync(join(build, "plan.md"), "utf8").replace(/\s+$/, "") + "\n" + lines.join("\n") + "\n";
+  plan = plan.replace(/^Break-down views:.*$/m, "Break-down views: " + (bds.length ? bds.map((x) => x.id).join(", ") : "none"));
+  writeFileSync(join(build, "plan.md"), plan);
+  b.stage = "plan"; b.status = "waiting"; b.approved = null; b.attempts = {}; b.last_error = null; b.plan_rounds = 1;
+  writeBuild(build, settle(build, b));
+  appendLog(build, "plan", "new_build.mjs upgrade", `ok backup ${v}, ${bds.length} break-downs, ${micro.length} micro steps, ${r.added.length} facts; waiting for approval`);
+  for (const l of r.report) console.log(l);
+  console.log(lines.slice(1).join("\n"));
+  console.log("NEXT: show the Upgrade section of plan.md and ask the user to approve it (new_build.mjs approve).");
+}
+
 function main(argv) {
   const [cmd, a1, a2] = argv;
   if (+process.versions.node.split(".")[0] < 18) { console.error("Node 18 or newer is needed."); process.exit(6); }
@@ -306,6 +363,7 @@ function main(argv) {
     if (cmd === "reject") return cmdReject(build, argv);
     if (cmd === "error") return cmdError(build, a2);
     if (cmd === "attempt") return cmdAttempt(build, a2);
+    if (cmd === "upgrade") return cmdUpgrade(build, argv).catch((e) => { console.error("error: " + e.message); process.exit(1); });
     console.error("unknown command " + cmd); process.exit(2);
   } catch (e) { console.error("error: " + e.message); process.exit(1); }
 }

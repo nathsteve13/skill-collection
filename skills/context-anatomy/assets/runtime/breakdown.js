@@ -2,17 +2,60 @@
 // the assembled pose into a grid (staggered springs; a cut to the end pose under reduced motion), and every piece can
 // be dragged anywhere. A short press, Enter, or a drop on the tray opens the piece's sidebar. Reassemble springs them
 // back. Esc or Back returns to the machine at the same Story time. Hash: #breakdown=<id>. Double-click a part that
-// has a break-down to open it.
+// has a break-down to open it. "Play this part" (shown when a step on this part has a micro list) plays that step's
+// micro-process on the pieces where they lie: each listed piece lights in order and a token walks between them; under
+// reduced motion the light steps from piece to piece without the walk. The pieces of the default machine are drawn in
+// the machine's own coordinates, so the first pose is the assembled part and Reassemble puts it back together.
 (function () {
   const CA = window.CA, D = CA.D, S = D.story, $ = CA.$, $$ = CA.$$, esc = CA.esc, txt = CA.txt, cut = CA.cut, NS = "http://www.w3.org/2000/svg";
   const bd = $("#bd"), bS = $("#bdS"), bParts = $("#bdParts"), tray = $("#bdTray"), trayR = $("#bdTrayR");
   const BDS = Object.fromEntries((S.breakdowns || []).map((b) => [b.id, b]));
   let unit = null, ST = [], isOpen = false, keepT = null, lastFocus = null;
+  const btnPlay = $("#bdPlay"), selStep = $("#bdStep"), sayEl = $("#bdSay"), tokEl = $("#bdTok");
+  const microSteps = (B) => (S.steps || []).map((s, i) => [s, i]).filter(([s]) => B && s.part === B.part && Array.isArray(s.micro) && s.micro.length);
+  let playRaf = 0, playTimers = [];
+  function stopPlay(keep) {
+    if (playRaf) cancelAnimationFrame(playRaf); playRaf = 0; playTimers.forEach(clearTimeout); playTimers = [];
+    if (!keep) { ST.forEach((s) => s.el.classList.remove("mon", "mdone")); if (tokEl) tokEl.style.display = "none"; if (sayEl) sayEl.textContent = ""; }
+    api.playing = false;
+  }
+  const centre = (s) => [s.x, s.y - s.b.height * s.s * 0.25];
+  function playPart(which) {
+    stopPlay();
+    const ms = microSteps(BDS[unit]); if (!ms.length) return false;
+    const k0 = which != null ? Math.max(0, ms.findIndex(([, i]) => i === which)) : +(selStep.value || 0), st = ms[k0][0];
+    if (selStep) selStep.value = String(k0);
+    const items = st.micro.map((m) => ({ m, s: ST.find((x) => x.p.id === m.piece) })).filter((x) => x.s), n = items.length;
+    if (!n) return false;
+    api.playLog = []; api.playing = true;
+    const show = (j, e) => {
+      items.forEach((it, k) => { it.s.el.classList.toggle("mon", k === j); it.s.el.classList.toggle("mdone", k < j); });
+      if (sayEl) sayEl.innerHTML = `<b>${esc(txt(items[j].s.p.name))}</b> ${CA.html(items[j].m.say)}`;
+      if (api.playLog[api.playLog.length - 1] !== items[j].m.piece) api.playLog.push(items[j].m.piece);
+      const a = centre(items[Math.max(0, j - 1)].s), b = centre(items[j].s);
+      tokEl.style.display = ""; tokEl.setAttribute("transform", `translate(${(a[0] + (b[0] - a[0]) * e).toFixed(1)} ${(a[1] + (b[1] - a[1]) * e).toFixed(1)})`); bS.appendChild(tokEl);
+    };
+    if (CA.reduced() || !window.requestAnimationFrame) {
+      items.forEach((it, j) => playTimers.push(setTimeout(() => show(j, 1), j * 700)));
+      playTimers.push(setTimeout(() => { api.playing = false; }, n * 700));
+      return true;
+    }
+    const PER = 0.9, t0 = performance.now();
+    const tick = (now) => {
+      const u = Math.max(0, (now - t0) / 1000 / PER), j = Math.min(n - 1, Math.floor(u)), local = u - j;
+      show(j, j === 0 ? 1 : Math.min(1, local / 0.4) < 0.5 ? 2 * Math.pow(Math.min(1, local / 0.4), 2) : 1 - Math.pow(-2 * Math.min(1, local / 0.4) + 2, 2) / 2);
+      if (u >= n) { playRaf = 0; api.playing = false; return; }
+      playRaf = requestAnimationFrame(tick);
+    };
+    playRaf = requestAnimationFrame(tick);
+    return true;
+  }
   function layout() {
-    const W = bd.clientWidth || window.innerWidth, phone = W <= 620, n = ST.length, cols = phone ? Math.min(3, n) : Math.min(W < 900 ? 4 : 6, n);
+    // the pieces keep clear of the sidebar when it is open on a wide screen
+    const W0 = bd.clientWidth || window.innerWidth, sideW = W0 > 900 && document.body.classList.contains("sideopen") ? 400 : 0, W = W0 - sideW, phone = W <= 620, n = ST.length, cols = phone ? Math.min(3, n) : Math.min(W < 900 ? 4 : 6, n);
     const cell = Math.floor((W - 16) / cols), top = 64, rows = Math.ceil(n / cols), vis = Math.max(200, (bd.clientHeight || window.innerHeight) - 56);
     const H = Math.max(vis, top + rows * cell + 16);
-    bS.setAttribute("viewBox", `0 0 ${W} ${H}`); bS.setAttribute("width", W); bS.setAttribute("height", H);
+    bS.setAttribute("viewBox", `0 0 ${W0} ${H}`); bS.setAttribute("width", W0); bS.setAttribute("height", H);
     const u = ST.reduce((a, s) => ({ x0: Math.min(a.x0, s.b.x), y0: Math.min(a.y0, s.b.y), x1: Math.max(a.x1, s.b.x + s.b.width), y1: Math.max(a.y1, s.b.y + s.b.height) }), { x0: 1e9, y0: 1e9, x1: -1e9, y1: -1e9 });
     const s0 = Math.min((W * 0.8) / Math.max(1, u.x1 - u.x0), ((vis - 40) * 0.8) / Math.max(1, u.y1 - u.y0), 6);
     ST.forEach((s, i) => {
@@ -24,13 +67,14 @@
     });
     const tw = phone ? 112 : 160; trayR.setAttribute("width", tw); $(".bdtrayt", tray).setAttribute("x", tw / 2); $(".bdtrayt", tray).textContent = phone ? "drop to read" : "drop here to read";
     tray.setAttribute("transform", `translate(${W - tw - 8} 8)`);
+    api.sideW = sideW;
   }
   const put = (s) => s.el.setAttribute("transform", `translate(${s.x.toFixed(1)} ${s.y.toFixed(1)}) scale(${s.s.toFixed(4)}) translate(${(-s.cx).toFixed(1)} ${(-s.cy).toFixed(1)})`);
   function explode(to, animate = true) {
     ST.forEach((s, i) => {
       const t = s[to];
       if (!animate || CA.reduced() || !CA.hasGsap()) { Object.assign(s, { x: t.x, y: t.y, s: t.s }); put(s); return; }
-      gsap.to(s, { x: t.x, y: t.y, s: t.s, duration: 0.9, delay: i * 0.05, ease: to === "cell" ? "back.out(1.5)" : "elastic.out(1, 0.7)", onUpdate: () => put(s) });
+      gsap.to(s, { x: t.x, y: t.y, s: t.s, duration: 0.9, delay: i * Math.min(0.05, 0.6 / Math.max(1, ST.length)), ease: to === "cell" ? "back.out(1.5)" : "elastic.out(1, 0.7)", onUpdate: () => put(s) });
     });
     const b = $("#bdRe"); b.textContent = to === "cell" ? "Reassemble" : "Take apart"; b.dataset.to = to === "cell" ? "home" : "cell";
   }
@@ -53,17 +97,22 @@
       Object.assign(s, s.home); put(s);
     });
     explode("cell", true);
+    const ms = microSteps(B);
+    btnPlay.hidden = !ms.length; selStep.hidden = ms.length < 2;
+    selStep.innerHTML = ms.map(([st, i], k) => `<option value="${k}">${i + 1} · ${esc(cut(txt(st.title), 34))}</option>`).join("");
     if (push) history.replaceState(null, "", `#breakdown=${id}`);
     setTimeout(() => { const f = $(".bp", bParts); if (f) f.focus({ preventScroll: true }); }, CA.reduced() ? 0 : 400);
     return true;
   }
   function close() {
-    if (!isOpen) return; isOpen = false; bd.hidden = true; bParts.innerHTML = ""; ST = [];
+    if (!isOpen) return; stopPlay(); isOpen = false; bd.hidden = true; bParts.innerHTML = ""; ST = [];
     history.replaceState(null, "", location.pathname + location.search);
     if (keepT != null && CA.story) CA.story.seek(keepT);
     if (lastFocus && lastFocus.focus) lastFocus.focus({ preventScroll: true });
   }
   $("#bdBack").onclick = close;
+  btnPlay.onclick = () => playPart();
+  selStep.onchange = () => playPart();
   $("#bdRe").onclick = () => explode($("#bdRe").dataset.to || "home", true);
   document.addEventListener("keydown", (ev) => { if (isOpen && ev.key === "Escape") { ev.preventDefault(); close(); } });
   let drag = null;
@@ -92,5 +141,5 @@
   window.addEventListener("resize", () => { if (isOpen) { layout(); ST.forEach((s) => { const t = $("#bdRe").dataset.to === "home" ? s.cell : s.home; Object.assign(s, t); put(s); }); } });
   const fromHash = () => { const m = /breakdown=([a-z0-9-]+)/.exec(location.hash); if (m && BDS[m[1]]) open(m[1], false); };
   window.addEventListener("hashchange", fromHash);
-  const api = (CA.bd = { open, close, explode, fromHash, get isOpen() { return isOpen; }, get ST() { return ST; }, lastOpened: null });
+  const api = (CA.bd = { open, close, explode, fromHash, playPart, stopPlay, get isOpen() { return isOpen; }, get ST() { return ST; }, get unit() { return unit; }, lastOpened: null, playing: false, playLog: [] });
 })();

@@ -131,15 +131,18 @@ Start it with `/context-anatomy`, or just say what you want:
 "make a visualization of my backtest pipeline so I can understand it"
 "show me step by step how a failed prediction makes the learner run"
 "add the review agent to the pipeline visualization"
+"make my pipeline visualization live"
 ```
 
 It reads your system's files (it never connects to a database or a service) and builds one standalone `index.html`:
 
-1. **Your system becomes a machine.** Agents are people at desks, scripts are machines, stores are cabinets. One real case travels through it as a card.
+1. **Your system becomes a machine.** Agents are people at desks, scripts are machines, stores are cabinets. One real case travels through it as a card. Each part opens into its real pieces (functions, tools, columns), and each step plays the pieces it uses, in order.
 2. **You play it.** A Story timeline you can play, pause and drag. Every step opens a sidebar with a small picture you can press, the technical part, the real values of the case, and the `file:line` to check.
-3. **Every number is true.** Each number is re-read from its source file before it goes on the page, and the page is checked by scripts: 16 feature checks and 1 number check.
+3. **Every number is true.** Each number is re-read from its source file before it goes on the page, and the page is checked by scripts: 18 feature checks and 1 number check.
 
 It is mostly scripts, not prompt, so a smaller model builds the same page as a bigger one. You answer in two places: which real case to follow, and whether you approve the plan. Nothing is drawn before you say yes.
+
+**Live mode** (on request): watch a real run move through the same page while it runs, or replay a finished one. Follow one item through it and query the run files. It needs Node.js 22.5 or newer, and it never changes the page file.
 
 It needs Node.js 18 or newer, and Chrome or Chromium for the last check.
 

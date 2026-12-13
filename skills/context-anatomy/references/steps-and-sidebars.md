@@ -11,17 +11,20 @@ Read it at stage skeleton (parts) and stage steps (every step). `node scripts/fa
 - A thing the files do not show goes on its step as `"gap": "<what is missing>"`. The sidebar then says "Not found in the files: ..." and the build ends with flag `degraded`.
 - Between 4 and 20 steps reads well. Checked: 1 to 80 steps; ids `a-z 0-9 -`; titles at most 80 characters.
 - `duration` is the step's play time in seconds (1 to 8, default 2.4). `camera` is the part the camera frames at the step's end.
+- A step id is permanent once the plan is approved: never rename it in a later change. Live mode points at step ids (live/feeds.json `step`, and the page's one live input `CA.live.event({t, trace, step, kind, ...})` moves the Story to that step's marker). A renamed id breaks the feeds. To change a step, keep its id and change its title.
 
 ## 2. story.json shape
 ```
-{ "title", "case_label", "mode": "case" | "code-path", "level", "workpiece_start", "ui_numbers": [],
+{ "schema": 2, "layout": "stations" | "one-machine", "title", "case_label", "mode": "case" | "code-path", "level", "workpiece_start", "ui_numbers": [],
   "parts":      [ { "id", "name", "real", "kind", "what", "technical", "where": [where ids] } ],
-  "breakdowns": [ { "id", "part", "title", "pieces": [ { "id", "name", "real", "what", "in_case", "where" } ] } ],
+  "breakdowns": [ { "id", "part", "title", "pieces": [ { "id", "name", "real", "unit", "what", "in_case", "where" } ] } ],
   "steps":      [ { "id", "title", "part", "camera", "duration", "branch", "workpiece", "gap",
-                    "sidebar": { "what", "technical", "in_case", "why" }, "where": [where ids], "mini": { ... } } ] }
+                    "sidebar": { "what", "technical", "in_case", "why" }, "where": [where ids], "mini": { ... },
+                    "micro": [ { "piece", "say" } ] } ] }
 ```
 - `kind` is one of `agent`, `script`, `store`, `input`, `output`, `orchestrator`, `person`, `file`, `service`, `other`.
-- A break-down has 2 to 24 pieces. Draw the pieces in drawing.mjs (`pieces`), or the runtime draws plain blocks.
+- A break-down has 2 to 24 pieces. Schema 2 (runtime 2): every eligible part has one, and every piece has a `where` pointer (`scripts/pieces.mjs propose` makes both; `facts.mjs story` refuses a story that drops one). The default machine draws the pieces inside their parts.
+- `micro` (schema 2 only) is the step's micro-process: 2 to 8 pieces of the step's own part's break-down, in the order they act, each with a `say` of at most 240 characters in plain words (what that piece does to the workpiece in this step). The page opens the part, lights the pieces in that order and moves a token between them; the sidebar lists them under "Inside the part". A step on a part with no break-down has no `micro`. Write one for every step on an eligible part; start from the proposed list, fix its order, and rewrite each say.
 
 ## 3. Numbers and pointers (checked)
 - Every number in any text is a placeholder `{{FACT_ID}}`. The page shows the fact's `display` and marks it.

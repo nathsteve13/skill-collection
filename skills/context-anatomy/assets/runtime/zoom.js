@@ -52,6 +52,29 @@
   CA.setVB = () => {
     const w = base.w / U.z, h = base.h / U.z, x = base.x + base.w / 2 + U.dx - w / 2, y = base.y + base.h / 2 + U.dy - h / 2;
     svg.setAttribute("viewBox", `${x.toFixed(2)} ${y.toFixed(2)} ${w.toFixed(2)} ${h.toFixed(2)}`);
+    CA.fixLabels();
+  };
+  // part names keep at most MAXPX on screen however far the camera zooms in (each is counter-scaled about its own
+  // anchor), and while a part is the close-up subject (CA.labelFocus, set by story.js) the names of other parts that
+  // would sit on it, and its own names that would sit on its opened pieces, are hidden (class lab-off)
+  const MAXPX = { "part-name": 14, "part-kind": 11 };
+  let LBL = null;
+  CA.labelFocus = null;
+  CA.fixLabels = () => {
+    if (!LBL) LBL = [...svg.querySelectorAll("text.part-name, text.part-kind")].map((el) => ({ el, x: parseFloat(el.getAttribute("x")) || 0, y: parseFloat(el.getAttribute("y")) || 0, fs: 0, own: el.dataset.for || (el.closest("[data-part]") ? el.closest("[data-part]").dataset.part : null), max: MAXPX[el.getAttribute("class")] || 12 }));
+    const vb = svg.viewBox.baseVal, r = svg.getBoundingClientRect();
+    if (!vb || !vb.width || !r.width) return;
+    const kpx = Math.min(r.width / vb.width, r.height / vb.height);
+    for (const L of LBL) {
+      if (!L.fs) L.fs = parseFloat(getComputedStyle(L.el).fontSize) || 10;
+      const s = Math.min(1, L.max / (L.fs * kpx));
+      if (s < 0.999) L.el.setAttribute("transform", `translate(${L.x} ${L.y}) scale(${s.toFixed(4)}) translate(${-L.x} ${-L.y})`); else L.el.removeAttribute("transform");
+    }
+    const f = CA.labelFocus, pe = f ? svg.querySelector(`[data-part="${CSS.escape(f)}"]`) : null;
+    const box = (els) => els.reduce((u, el) => { const b = el.getBoundingClientRect(); return !b.width && !b.height ? u : u ? { left: Math.min(u.left, b.left), top: Math.min(u.top, b.top), right: Math.max(u.right, b.right), bottom: Math.max(u.bottom, b.bottom) } : { left: b.left, top: b.top, right: b.right, bottom: b.bottom }; }, null);
+    const partBox = pe ? box([...pe.children].filter((c) => c.tagName !== "text")) : null, pcBox = pe ? box([...pe.querySelectorAll(".pc")]) : null;
+    const hit = (a, b) => !!a && !!b && a.right > b.left && a.left < b.right && a.bottom > b.top && a.top < b.bottom;
+    for (const L of LBL) { const b = pe ? L.el.getBoundingClientRect() : null; L.el.classList.toggle("lab-off", !!pe && (L.own !== f ? hit(b, partBox) || hit(b, pcBox) : hit(b, pcBox))); }
   };
   const toWorld = (cx, cy) => { const m = svg.getScreenCTM(); if (!m) return { x: 0, y: 0 }; const p = svg.createSVGPoint(); p.x = cx; p.y = cy; return p.matrixTransform(m.inverse()); };
   const stopStory = () => { if (CA.story && CA.story.playing) CA.story.pause(); };

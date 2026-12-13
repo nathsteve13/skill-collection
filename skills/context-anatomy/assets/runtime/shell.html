@@ -44,8 +44,8 @@
     <div id="sideBody"></div>
   </aside>
   <section id="bd" class="bd" hidden aria-label="Break-down view">
-    <div class="bdhead"><button type="button" id="bdBack">&#8592; Back to machine</button><b id="bdT"></b><button type="button" id="bdRe" data-to="home">Reassemble</button><span class="bdh">Drag a part. Drop it on the tray, or click it, to read about it.</span></div>
-    <div class="bdscroll"><svg id="bdS" class="iso-svg bdsvg" role="group" aria-label="Parts"><g id="bdTray"><rect id="bdTrayR" class="bdtray" x="0" y="0" width="160" height="44" rx="10"/><text class="bdtrayt" x="80" y="27" text-anchor="middle">drop here to read</text></g><g id="bdParts"></g></svg></div>
+    <div class="bdhead"><button type="button" id="bdBack">&#8592; Back to machine</button><b id="bdT"></b><button type="button" id="bdRe" data-to="home">Reassemble</button><button type="button" id="bdPlay" hidden>&#9654; Play this part</button><select id="bdStep" hidden aria-label="Which step to play"></select><span class="bdh">Drag a part. Drop it on the tray, or click it, to read about it.</span><span id="bdSay" class="bdsay" aria-live="polite"></span></div>
+    <div class="bdscroll"><svg id="bdS" class="iso-svg bdsvg" role="group" aria-label="Parts"><g id="bdTray"><rect id="bdTrayR" class="bdtray" x="0" y="0" width="160" height="44" rx="10"/><text class="bdtrayt" x="80" y="27" text-anchor="middle">drop here to read</text></g><g id="bdParts"></g><g id="bdTok" style="display:none"><circle class="mtok-ring" r="10"/><circle class="mtok" r="5.5"/></g></svg></div>
   </section>
 </div>
 <script id="ca-data" type="application/json">/*CA:DATA*/</script>
